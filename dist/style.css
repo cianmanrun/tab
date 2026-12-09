@@ -127,3 +127,6 @@ nav .nav-tool[data-open]:hover {background:#0a3924}
 .close{display:grid;place-items:center;padding:0;line-height:0;aspect-ratio:1}
 .cross-icon{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;pointer-events:none}
 .close .cross-icon{width:18px;height:18px}
+#authError:empty{display:none}#authError{color:#7c2925}
+#authMode,.account-secondary{padding:10px 16px;border-radius:16px;background:#d6efdf;font-weight:600}
+.account-secondary{margin-top:18px}#profileButton span{max-width:104px;overflow:hidden;text-overflow:ellipsis}

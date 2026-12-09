@@ -9,24 +9,63 @@ const samples = [
  ['Water for the month','Utilities',67.18,'My first water bill after moving into a place of my own.','westwindow']
 ].map(([title,category,amount,story,alias],i)=>({id:'sample-'+i,title,category,amount,story,alias,sample:true}));
 const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
-let db, bills=[], payments=[], queue=[], filter='All', start=null, timer;
+let user=null,bills=[],payments=[],queue=[],filter='All',timer;
 const modal=$('#modal'),receipt=$('.receipt');
 function note(msg){$('#notice').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#notice').textContent='',3500)}
-function store(name,mode,action){
- return new Promise((resolve,reject)=>{
-  const tx=db.transaction(name,mode),req=action(tx.objectStore(name));
-  tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
- });
+async function api(op,body){
+ const response=await fetch('/api/tab?op='+op,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
+ const result=await response.json();
+ if(!response.ok){const err=new Error(result.error||'Could not reach TAB.');err.status=response.status;throw err}
+ return result;
+}
+function updateAccount(me){
+ user=me.user;payments=me.picks||[];
+ $('#profileButton span').textContent=user?'@'+user:'Profile';
+ $('#profileButton').title=user?'Profile: @'+user:'Profile';
 }
 async function load(){
- db=await new Promise((resolve,reject)=>{
-  const req=indexedDB.open('on-my-tab',1);
-  req.onupgradeneeded=()=>{for(const name of ['bills','payments'])req.result.createObjectStore(name,{keyPath:'id'})};
-  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)
- });
- bills=[...await store('bills','readonly',s=>s.getAll()),...samples];
- payments=await store('payments','readonly',s=>s.getAll());
- resetDeck();
+ const [me,shared]=await Promise.all([api('me'),api('feed')]);
+ updateAccount(me);bills=[...shared,...samples];resetDeck();
+}
+let accountRequest=null,registering=false;
+function authMode(register){
+ registering=register;
+ $('#authTitle').textContent=register?'Create your TAB account':'Sign in to TAB';
+ $('#authSubmit').textContent=register?'Create account':'Sign in';
+ $('#authMode').textContent=register?'Use an existing account':'Create an account';
+ $('#authForm').elements.password.autocomplete=register?'new-password':'current-password';
+ $('#authError').textContent='';
+}
+function authenticate(){
+ if(user)return Promise.resolve(true);
+ if(accountRequest)return accountRequest;
+ const dialog=$('#authDialog');$('#authForm').reset();authMode(false);dialog.showModal();
+ accountRequest=new Promise(resolve=>dialog.addEventListener('close',()=>{accountRequest=null;resolve(Boolean(user))},{once:true}));
+ return accountRequest;
+}
+$('#closeAuth').onclick=()=>$('#authDialog').close();
+$('#authMode').onclick=()=>authMode(!registering);
+$('#authForm').onsubmit=async e=>{
+ e.preventDefault();const form=e.currentTarget,button=$('#authSubmit');button.disabled=true;
+ try{
+  await api(registering?'register':'login',{name:form.elements.name.value.trim(),password:form.elements.password.value});
+  updateAccount(await api('me'));resetDeck();form.reset();$('#authDialog').close();
+ }catch(error){$('#authError').textContent=error.message}
+ finally{button.disabled=false}
+};
+async function uploadFiles(selected){
+ const files=[],chunkSize=2*1024*1024;
+ for(const file of selected){
+  const id=crypto.randomUUID();
+  for(let offset=0;offset<file.size;offset+=chunkSize){
+   const data=await new Promise((resolve,reject)=>{
+    const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=()=>reject(new Error('Could not read attachment.'));r.readAsDataURL(file.slice(offset,offset+chunkSize));
+   });
+   await api('chunk',{file:id,index:offset/chunkSize,data});
+  }
+  files.push({id,name:file.name,bytes:file.size,type:file.type});
+ }
+ return files;
 }
 function resetDeck(){
  queue=bills.filter(b=>(filter==='All'||filter===b.category)&&!payments.some(p=>p.id===b.id));render();
@@ -52,6 +91,7 @@ function renderAttachment(bill){
  for(const item of attachments)if(item.uploaded)URL.revokeObjectURL(item.url);
  const files=bill?.proofs??(bill?.proof?[bill.proof]:[]);
  attachments=files.map(file=>({url:URL.createObjectURL(file),name:file.name,pdf:file.type==='application/pdf',uploaded:true}));
+ if(bill?.media)attachments=bill.media.map(f=>({url:f.url,name:f.name,pdf:f.type==='application/pdf'}));
  if(bill?.sample){
   const id=bill.id.split('-')[1];
   attachments.push({url:'statements/'+id+'.png',name:'Statement'});
@@ -99,49 +139,47 @@ function activityRow(container,title,detail,value){
  row.className='row';info.textContent=title;caption.textContent=detail;
  amount.textContent=money(value);info.append(caption);row.append(info,amount);container.append(row);
 }
-function profile(){
- show('<h2 id="modalTitle">Your profile</h2><p>Activity saved in this browser.</p><div class="switch"><button id="picked">Picked up</button><button id="submitted">Submitted</button></div><div id="records"></div>');
+async function profile(){
+ if(!await authenticate())return;
+ show('<h2 id="modalTitle">Your profile</h2><p id="profileName"></p><div class="switch"><button id="picked">Picked up</button><button id="submitted">Submitted</button></div><div id="records"></div><button class="account-secondary" id="signout">Sign out</button>');
+ $('#profileName').textContent='@'+user;
+ $('#signout').onclick=async e=>{
+  const btn=e.currentTarget;btn.disabled=true;
+  try{await api('logout',{});updateAccount({user:null});resetDeck();modal.close();note('Signed out.')}
+  catch(error){note(error.message);btn.disabled=false}
+ };
  function display(submitted){
   $('#picked').setAttribute('aria-pressed',String(!submitted));
   $('#submitted').setAttribute('aria-pressed',String(submitted));
   const list=$('#records');list.replaceChildren();
-  const entries=submitted?bills.filter(b=>!b.sample).sort((a,b)=>(b.time||0)-(a.time||0)):[...payments].sort((a,b)=>b.time-a.time);
+  const entries=submitted?bills.filter(b=>!b.sample&&b.alias===user).sort((a,b)=>(b.time||0)-(a.time||0)):[...payments].sort((a,b)=>b.time-a.time);
   if(!entries.length)list.textContent=submitted?'Your submitted bills will appear here.':'Your picked-up bills will appear here.';
   for(const entry of entries){
-   const status=submitted?(payments.some(p=>p.id===entry.id)?'Picked up':'Awaiting pickup'):'Preview pickup';
+   const status=submitted?'Published':'Preview pickup';
    activityRow(list,entry.title,'@'+entry.alias+' / '+status,entry.amount);
   }
  }
  $('#picked').onclick=()=>display(false);$('#submitted').onclick=()=>display(true);display(false);
 }
 function leaderboard(){
- show('<h2 id="modalTitle">Leaderboard</h2><p>Ranked by total amount picked up. This preview counts activity in this browser.</p><div id="rankings"></div>');
- const totals=new Map();
- for(const entry of payments){
-  const donor=entry.donor||'You';
-  const total=totals.get(donor)||{cents:0,count:0};
-  total.cents+=Math.round(entry.amount*100);total.count++;totals.set(donor,total);
- }
- const list=$('#rankings');
- if(!totals.size){list.textContent='The first pickup opens the leaderboard.';return}
- const ranked=[...totals].sort((a,b)=>b[1].cents-a[1].cents||a[0].localeCompare(b[0]));
- ranked.forEach(([name,total],i)=>activityRow(list,(i+1)+'.  '+name,total.count+(total.count===1?' bill':' bills')+' picked up',total.cents/100));
+ show('<h2 id="modalTitle">Leaderboard</h2><p>Donors are ranked by confirmed payments.</p><div id="rankings">No settled donations yet.</div>');
 }
 function show(html){$('#content').onkeydown=null;$('#content').innerHTML=html;modal.setAttribute('aria-labelledby','modalTitle');modal.showModal()}
-function cover(){
+async function cover(){
  const bill=queue[0];if(!bill||modal.open)return;
+ if(!await authenticate())return;
  show('<h2 id="modalTitle">Pick up this tab?</h2><strong id="confirmAmount"></strong><p id="confirmTitle"></p><p>This local preview adds the pickup to your profile. No money is transferred.</p><button class="primary" id="confirm">Confirm preview pickup →</button>');
  $('#confirmAmount').textContent=money(bill.amount);$('#confirmTitle').textContent=bill.title+' · @'+bill.alias;
  $('#confirm').onclick=async e=>{
   const btn=e.currentTarget;btn.disabled=true;
-  const record={id:bill.id,title:bill.title,alias:bill.alias,amount:bill.amount,donor:'You',time:Date.now()};
-  try{await store('payments','readwrite',s=>s.put(record));payments.push(record);resetDeck();modal.close();note('Pickup saved to your profile.')}
-  catch{btn.disabled=false;note('Could not save the pickup. Please retry.')}
+  try{await api('preview',{id:bill.id});updateAccount(await api('me'));resetDeck();modal.close();note('Preview saved. No payment was made.')}
+  catch(error){btn.disabled=false;note(error.message)}
+
  };
 }
 function submitBill(){
- show('<h2 id="modalTitle">Submit a bill.</h2><p>Share a short story under a nickname. This submission stays in this browser.</p><form><label>Bill title<input name="title" required maxlength="58" placeholder="e.g. My electricity bill"></label><label>Category<select name="category"></select></label><label>Amount in USD<input name="amount" type="number" min="0.01" max="99999999" step="0.01" required></label><label>Your story<textarea name="story" rows="3" required maxlength="240"></textarea></label><label>Nickname<input name="alias" required maxlength="24"></label><label>Attachments (optional) &middot; JPG, PNG or PDF, 5 MB each<input name="proof" type="file" multiple accept="image/jpeg,image/png,application/pdf"></label><div id="selected-files"></div><p id="file-error" role="status"></p><button class="primary">Add to the bill desk →</button></form>');
- const form=$('form');for(const c of categories)form.elements.category.add(new Option(c,c));
+ show('<h2 id="modalTitle">Submit a bill.</h2><p>Your username, story and attachments will be public. Remove private details before sharing.</p><form><label>Bill title<input name="title" required maxlength="58" placeholder="e.g. My electricity bill"></label><label>Category<select name="category"></select></label><label>Amount in USD<input name="amount" type="number" min="0.01" max="99999999" step="0.01" required></label><label>Your story<textarea name="story" rows="3" required maxlength="240"></textarea></label><label>Attachments (optional) &middot; Up to 8 JPG, PNG or PDF files, 5 MB each<input name="proof" type="file" multiple accept="image/jpeg,image/png,application/pdf"></label><div id="selected-files"></div><p id="file-error" role="status"></p><button class="primary">Add to the bill desk →</button></form>');
+ const form=$('#content form');for(const c of categories)form.elements.category.add(new Option(c,c));
  const selected=[];
  const picker=form.elements.proof;
  function renderFiles(){
@@ -165,11 +203,19 @@ function submitBill(){
  };
  form.onsubmit=async e=>{
   e.preventDefault();const f=new FormData(form);
-  const bill={id:crypto.randomUUID(),time:Date.now(),category:f.get('category'),amount:Number(f.get('amount')),proofs:[...selected]};
-  for(const key of ['title','story','alias']){bill[key]=f.get(key).trim();if(!bill[key]){form.elements[key].focus();return}}
-  const btn=form.querySelector('button');btn.disabled=true;
-  try{await store('bills','readwrite',s=>s.add(bill));bills.unshift(bill);choose('All');modal.close();location.hash='desk';note('Your bill is on the desk.')}
-  catch{btn.disabled=false;note('Could not save this bill. Check browser storage and retry.')}
+  if(selected.length>8){$('#file-error').textContent='Choose up to eight attachments.';return}
+  const title=f.get('title').trim(),story=f.get('story').trim();
+  if(!title||!story){$('#file-error').textContent='Add a title and story.';return}
+  if(!await authenticate())return;
+  const btn=form.querySelector('.primary');btn.disabled=true;
+  const id=form.dataset.billId||(form.dataset.billId=crypto.randomUUID());
+  try{
+   btn.textContent='Publishing?';
+   const bill=await api('submit',{id,title,story,category:f.get('category'),amount:Number(f.get('amount')),files:await uploadFiles(selected)});
+   bills=[bill,...bills.filter(b=>b.id!==bill.id)];choose('All');modal.close();note('Your bill is on the desk.');
+  }catch(error){$('#file-error').textContent=error.message;if(error.status===401)updateAccount({user:null})}
+  finally{btn.disabled=false;btn.textContent='Publish bill'}
+
  };
 }
 const billFilter=$('.bill-filter');
@@ -248,4 +294,4 @@ function finish(e,commit){
 window.addEventListener('pointerup',e=>finish(e,true));
 window.addEventListener('pointercancel',e=>finish(e,false));
 receipt.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=false}},true);
-load().catch(()=>{render();$('[data-open]').disabled=true;note('Please enable browser storage to use the local desk.')});
+load().catch(()=>{bills=[...samples];resetDeck();note('Could not load the shared desk. Refresh to retry.')});
