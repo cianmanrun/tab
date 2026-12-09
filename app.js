@@ -68,7 +68,21 @@ async function uploadFiles(selected){
  return files;
 }
 function resetDeck(){
- queue=bills.filter(b=>(filter==='All'||filter===b.category)&&!payments.some(p=>p.id===b.id));render();
+ queue=bills.filter(b=>filter==='All'||filter===b.category);render();
+}
+function fundingFor(bill){
+ const target=Math.round(bill.amount*100),raised=bill.raisedCents||0;
+ return {target,raised,remaining:Math.max(0,target-raised)};
+}
+function renderFunding(bill){
+ $('#funding').hidden=!bill;
+ $('#cover').disabled=!bill;
+ if(!bill)return;
+ const {target,raised,remaining}=fundingFor(bill);
+ $('#fundBar').max=target;$('#fundBar').value=Math.min(raised,target);
+ $('#fundRaised').textContent=money(raised/100)+' raised';
+ $('#fundLeft').textContent=remaining?money(remaining/100)+' left':'Fully funded';
+ $('#cover').disabled=!remaining;
 }
 function render(){
  const b=queue[0];
@@ -84,7 +98,7 @@ function render(){
  $('.avatar').style.backgroundColor='hsl('+([...alias].reduce((n,c)=>n+c.codePointAt(0),0)%360)+' 38% 83%)';
  renderAttachment(b);
  $('.bill').scrollTop=0;
- $('#cover').disabled=!b;$('#pass').disabled=queue.length<2;
+ renderFunding(b);$('#pass').disabled=queue.length<2;
 }
 let attachments=[];
 function renderAttachment(bill){
@@ -165,16 +179,30 @@ function leaderboard(){
  show('<h2 id="modalTitle">Leaderboard</h2><p>Donors are ranked by confirmed payments.</p><div id="rankings">No settled donations yet.</div>');
 }
 function show(html){$('#content').onkeydown=null;$('#content').innerHTML=html;modal.setAttribute('aria-labelledby','modalTitle');modal.showModal()}
-async function cover(){
+function cover(){
  const bill=queue[0];if(!bill||modal.open)return;
- if(!await authenticate())return;
- show('<h2 id="modalTitle">Pick up this tab?</h2><strong id="confirmAmount"></strong><p id="confirmTitle"></p><p>This local preview adds the pickup to your profile. No money is transferred.</p><button class="primary" id="confirm">Confirm preview pickup →</button>');
- $('#confirmAmount').textContent=money(bill.amount);$('#confirmTitle').textContent=bill.title+' · @'+bill.alias;
- $('#confirm').onclick=async e=>{
-  const btn=e.currentTarget;btn.disabled=true;
-  try{await api('preview',{id:bill.id});updateAccount(await api('me'));resetDeck();modal.close();note('Preview saved. No payment was made.')}
-  catch(error){btn.disabled=false;note(error.message)}
-
+ const {remaining}=fundingFor(bill);if(!remaining)return;
+ show('<h2 id="modalTitle">Help pay this bill</h2><p id="confirmTitle"></p><form id="helpForm"><label for="helpAmount">Your contribution (USD)</label><input id="helpAmount" type="number" inputmode="decimal" step="0.01" min="0.01" required><div class="portions" role="group" aria-label="Percentage of remaining balance"></div><small id="portionBasis"></small><p>Payment preview. No money will be transferred.</p><p role="status" id="helpError"></p><button class="primary" id="confirm">Save preview</button></form>');
+ $('#confirmTitle').textContent=bill.title+' / @'+bill.alias;
+ const amount=$('#helpAmount'),form=$('#helpForm'),group=$('.portions');
+ amount.max=(remaining/100).toFixed(2);
+ $('#portionBasis').textContent='Percentages apply to the '+money(remaining/100)+' still needed.';
+ for(const pct of [10,25,50,100]){
+  const button=document.createElement('button');button.type='button';button.textContent=pct+'%';
+  button.setAttribute('aria-pressed','false');
+  button.onclick=()=>{amount.value=(Math.max(1,Math.round(remaining*pct/100))/100).toFixed(2);for(const item of group.children)item.setAttribute('aria-pressed',String(item===button))};
+  group.append(button);
+ }
+ group.firstElementChild.click();
+ amount.oninput=()=>{for(const item of group.children)item.setAttribute('aria-pressed','false')};
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  const cents=Math.round(amount.valueAsNumber*100),btn=$('#confirm');btn.disabled=true;
+  try{
+   if(!await authenticate())return;
+   await api('preview',{id:bill.id,cents});updateAccount(await api('me'));resetDeck();modal.close();note('Preview saved. No payment was made.');
+  }catch(error){$('#helpError').textContent=error.message;updateMetrics()}
+  finally{btn.disabled=false}
  };
 }
 function submitBill(){
@@ -310,6 +338,8 @@ async function updateMetrics(){
   $('#registeredCount').textContent=data.registered.toLocaleString('en-US');
   $('#postedCount').textContent=data.published.toLocaleString('en-US');
   $('#receivedTotal').textContent=money(data.receivedCents/100);
+  for(const bill of bills)bill.raisedCents=data.byBill?.[bill.id]||0;
+  renderFunding(queue[0]);
  }catch{
   for(const id of ['registeredCount','postedCount','receivedTotal'])document.getElementById(id).textContent='\u2014';
  }finally{metricsPending=false}
