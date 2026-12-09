@@ -1,4 +1,4 @@
-﻿import http from 'node:http';
+import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import handler from '../api/tab.mjs';
@@ -20,4 +20,4 @@ http.createServer(async(req,res)=>{
   const data=await readFile(path);
   res.setHeader('Content-Type',({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png'})[extname(path)]||'application/octet-stream');res.end(data);
  }catch{res.writeHead(404);res.end()}
-}).listen(Number(process.env.PORT||4387),'127.0.0.1');
+}).listen(Number(process.env.PORT||4390),'127.0.0.1');
