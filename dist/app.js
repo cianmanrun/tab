@@ -71,7 +71,7 @@ function resetDeck(){
  queue=bills.filter(b=>(filter==='All'||filter===b.category)&&!payments.some(p=>p.id===b.id));render();
 }
 function render(){
- const b=queue[0];$('#position').textContent=queue.length+(queue.length===1?' bill in deck':' bills in deck');
+ const b=queue[0];
  $('#category').textContent=b?b.category:'All clear';
  $('#title').textContent=b?b.title:'End of the stack';
  $('#amount').textContent=b?money(b.amount):'';
@@ -212,7 +212,7 @@ function submitBill(){
   try{
    btn.textContent='Publishing?';
    const bill=await api('submit',{id,title,story,category:f.get('category'),amount:Number(f.get('amount')),files:await uploadFiles(selected)});
-   bills=[bill,...bills.filter(b=>b.id!==bill.id)];choose('All');modal.close();note('Your bill is on the desk.');
+   bills=[bill,...bills.filter(b=>b.id!==bill.id)];choose('All');modal.close();note('Your bill is on the desk.');updateMetrics();
   }catch(error){$('#file-error').textContent=error.message;if(error.status===401)updateAccount({user:null})}
   finally{btn.disabled=false;btn.textContent='Publish bill'}
 
@@ -295,3 +295,30 @@ window.addEventListener('pointerup',e=>finish(e,true));
 window.addEventListener('pointercancel',e=>finish(e,false));
 receipt.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=false}},true);
 load().catch(()=>{bills=[...samples];resetDeck();note('Could not load the shared desk. Refresh to retry.')});
+
+const donationAddress=$('#copyDonation code').textContent.trim();
+$('#copyDonation').onclick=async()=>{
+ try{await navigator.clipboard.writeText(donationAddress);note('Solana address copied.')}
+ catch{const range=document.createRange();range.selectNodeContents($('#copyDonation code'));const selection=getSelection();selection.removeAllRanges();selection.addRange(range);note('Address selected. Copy it to your clipboard.')}
+};
+let visitor=crypto.randomUUID();
+try{
+ const key='tab-presence-id',saved=localStorage.getItem(key);
+ if(saved&&/^[a-f0-9-]{36}$/.test(saved))visitor=saved;else localStorage.setItem(key,visitor);
+}catch{}
+let metricsPending=false;
+async function updateMetrics(){
+ if(document.hidden||metricsPending)return;
+ metricsPending=true;
+ try{
+  const data=await api('metrics',{visitor});
+  $('#onlineCount').textContent=data.online.toLocaleString('en-US');
+  $('#postedCount').textContent=data.published.toLocaleString('en-US');
+  $('#paidTotal').textContent=money(data.paidCents/100);
+ }catch{
+  for(const id of ['onlineCount','postedCount','paidTotal'])document.getElementById(id).textContent='\u2014';
+ }finally{metricsPending=false}
+}
+document.addEventListener('visibilitychange',updateMetrics);
+setInterval(updateMetrics,55000);
+updateMetrics();

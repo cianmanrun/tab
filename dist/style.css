@@ -130,3 +130,17 @@ nav .nav-tool[data-open]:hover {background:#0a3924}
 #authError:empty{display:none}#authError{color:#7c2925}
 #authMode,.account-secondary{padding:10px 16px;border-radius:16px;background:#d6efdf;font-weight:600}
 .account-secondary{margin-top:18px}#profileButton span{max-width:104px;overflow:hidden;text-overflow:ellipsis}
+body {grid-template-rows:72px minmax(0,1fr) auto}
+.desk-footer {padding-block:8px max(14px,env(safe-area-inset-bottom));gap:12px}
+.desk-stats {display:flex;align-items:center;margin:0;padding:8px 3px;border-radius:16px;border:1px solid #e7fff0b0;background:linear-gradient(150deg,#f4fff777,#c9ffe541);box-shadow:inset 0 1px 2px #ffffffbd,inset 0 -2px 3px #07674312,0 4px 12px -8px #0a502c65;backdrop-filter:blur(14px)}
+.desk-stats>div {padding:0 14px}.desk-stats>div+div {border-left:1px solid #16603b30}
+.desk-stats dt,.donation>span {font-size:11px;color:#275a40;font-weight:500}
+.desk-stats dd {font-size:17px;line-height:1.15;font-weight:650;font-variant-numeric:tabular-nums;margin:3px 0 0}
+.desk-contact {display:flex;align-items:center;justify-content:flex-end;gap:17px}
+.dev-x {display:inline-flex;align-items:center;gap:6px;color:var(--ink);text-decoration:none;font-weight:600;white-space:nowrap}
+.dev-x:hover {text-decoration:underline}.dev-x svg {width:13px;height:13px}
+.donation {border-left:1px solid #18664242;padding-left:15px;display:grid;gap:3px}
+#copyDonation {display:flex;align-items:center;gap:6px;padding:2px 0;background:transparent;text-align:left;border:0}.donation code {font:12px/1.25 Consolas,monospace;overflow-wrap:anywhere;user-select:all;color:#063b23}.donation svg {flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}
+@media(max-width:880px){.desk-contact{align-items:flex-end;flex-direction:column;gap:3px}.donation{border:0;padding:0;justify-items:end}}
+@media(max-width:640px){body{grid-template-rows:56px minmax(0,1fr) auto}.desk-footer{flex-direction:column;gap:7px;padding:4px 12px max(8px,env(safe-area-inset-bottom))}.desk-stats{padding:5px 0}.desk-stats>div{padding:0 12px}.desk-stats dd{font-size:15px}.desk-contact{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;width:100%}.donation{min-width:0}.donation code{font-size:10.5px}.dev-x{font-size:11px}.receipt{height:clamp(185px,calc(100dvh - 315px),410px)}}
+@media(max-height:560px){body{grid-template-rows:38px minmax(0,1fr) auto}.desk-footer{padding-block:2px 4px}.desk-stats{padding-block:3px}.desk-stats dd{font-size:14px}.receipt{height:clamp(130px,50dvh,280px)}}
