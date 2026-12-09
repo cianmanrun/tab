@@ -8,7 +8,8 @@ const samples = [
  ['A rough trade','Crypto loss',92.6,'I closed a losing position. Sharing the loss here in case someone feels like picking it up.','paperhands'],
  ['Water for the month','Utilities',67.18,'My first water bill after moving into a place of my own.','westwindow']
 ].map(([title,category,amount,story,alias],i)=>({id:'sample-'+i,title,category,amount,story,alias,sample:true}));
-const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
+const tokenAmount=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money=n=>tokenAmount.format(n)+' USDC';
 let user=null,bills=[],payments=[],queue=[],filter='All',timer;
 const modal=$('#modal'),receipt=$('.receipt');
 function note(msg){$('#notice').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#notice').textContent='',3500)}
@@ -88,7 +89,7 @@ function render(){
  const b=queue[0];
  $('#category').textContent=b?b.category:'All clear';
  $('#title').textContent=b?b.title:'End of the stack';
- $('#amount').textContent=b?money(b.amount):'';
+ $('#amount').textContent=b?tokenAmount.format(b.amount):'';
  $('#story').textContent=b?b.story:'Choose another category or submit a bill to the desk.';
  $('#alias').textContent=b?'@'+b.alias:'TAB';
  $('#currency').hidden=!b;
@@ -182,7 +183,7 @@ function show(html){$('#content').onkeydown=null;$('#content').innerHTML=html;mo
 function cover(){
  const bill=queue[0];if(!bill||modal.open)return;
  const {remaining}=fundingFor(bill);if(!remaining)return;
- show('<h2 id="modalTitle">Help pay this bill</h2><p id="confirmTitle"></p><form id="helpForm"><label for="helpAmount">Your contribution (USD)</label><input id="helpAmount" type="number" inputmode="decimal" step="0.01" min="0.01" required><div class="portions" role="group" aria-label="Percentage of remaining balance"></div><small id="portionBasis"></small><p>Payment preview. No money will be transferred.</p><p role="status" id="helpError"></p><button class="primary" id="confirm">Save preview</button></form>');
+ show('<h2 id="modalTitle">Help pay this bill</h2><p id="confirmTitle"></p><form id="helpForm"><label for="helpAmount">Your contribution (USDC)</label><input id="helpAmount" type="number" inputmode="decimal" step="0.01" min="0.01" required><div class="portions" role="group" aria-label="Percentage of remaining balance"></div><small id="portionBasis"></small><p>Payment preview. No money will be transferred.</p><p role="status" id="helpError"></p><button class="primary" id="confirm">Save preview</button></form>');
  $('#confirmTitle').textContent=bill.title+' / @'+bill.alias;
  const amount=$('#helpAmount'),form=$('#helpForm'),group=$('.portions');
  amount.max=(remaining/100).toFixed(2);
@@ -206,7 +207,7 @@ function cover(){
  };
 }
 function submitBill(){
- show('<h2 id="modalTitle">Submit a bill.</h2><p>Your username, story and attachments will be public. Remove private details before sharing.</p><form><label>Bill title<input name="title" required maxlength="58" placeholder="e.g. My electricity bill"></label><label>Category<select name="category"></select></label><label>Amount in USD<input name="amount" type="number" min="0.01" max="99999999" step="0.01" required></label><label>Your story<textarea name="story" rows="3" required maxlength="240"></textarea></label><label>Attachments (optional) &middot; Up to 8 JPG, PNG or PDF files, 5 MB each<input name="proof" type="file" multiple accept="image/jpeg,image/png,application/pdf"></label><div id="selected-files"></div><p id="file-error" role="status"></p><button class="primary">Add to the bill desk →</button></form>');
+ show('<h2 id="modalTitle">Submit a bill.</h2><p>Your username, story and attachments will be public. Remove private details before sharing.</p><form><label>Bill title<input name="title" required maxlength="58" placeholder="e.g. My electricity bill"></label><label>Category<select name="category"></select></label><label>Funding target in USDC<input name="amount" type="number" min="0.01" max="99999999" step="0.01" required></label><label>Your story<textarea name="story" rows="3" required maxlength="240"></textarea></label><label>Attachments (optional) &middot; Up to 8 JPG, PNG or PDF files, 5 MB each<input name="proof" type="file" multiple accept="image/jpeg,image/png,application/pdf"></label><div id="selected-files"></div><p id="file-error" role="status"></p><button class="primary">Add to the bill desk →</button></form>');
  const form=$('#content form');for(const c of categories)form.elements.category.add(new Option(c,c));
  const selected=[];
  const picker=form.elements.proof;
