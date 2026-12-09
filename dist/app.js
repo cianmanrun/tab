@@ -49,7 +49,7 @@ $('#authForm').onsubmit=async e=>{
  e.preventDefault();const form=e.currentTarget,button=$('#authSubmit');button.disabled=true;
  try{
   await api(registering?'register':'login',{name:form.elements.name.value.trim(),password:form.elements.password.value});
-  updateAccount(await api('me'));resetDeck();form.reset();$('#authDialog').close();
+  updateAccount(await api('me'));resetDeck();updateMetrics();form.reset();$('#authDialog').close();
  }catch(error){$('#authError').textContent=error.message}
  finally{button.disabled=false}
 };
@@ -301,22 +301,17 @@ $('#copyDonation').onclick=async()=>{
  try{await navigator.clipboard.writeText(donationAddress);note('Solana address copied.')}
  catch{const range=document.createRange();range.selectNodeContents($('#copyDonation code'));const selection=getSelection();selection.removeAllRanges();selection.addRange(range);note('Address selected. Copy it to your clipboard.')}
 };
-let visitor=crypto.randomUUID();
-try{
- const key='tab-presence-id',saved=localStorage.getItem(key);
- if(saved&&/^[a-f0-9-]{36}$/.test(saved))visitor=saved;else localStorage.setItem(key,visitor);
-}catch{}
 let metricsPending=false;
 async function updateMetrics(){
  if(document.hidden||metricsPending)return;
  metricsPending=true;
  try{
-  const data=await api('metrics',{visitor});
-  $('#onlineCount').textContent=data.online.toLocaleString('en-US');
+  const data=await api('metrics');
+  $('#registeredCount').textContent=data.registered.toLocaleString('en-US');
   $('#postedCount').textContent=data.published.toLocaleString('en-US');
-  $('#paidTotal').textContent=money(data.paidCents/100);
+  $('#receivedTotal').textContent=money(data.receivedCents/100);
  }catch{
-  for(const id of ['onlineCount','postedCount','paidTotal'])document.getElementById(id).textContent='\u2014';
+  for(const id of ['registeredCount','postedCount','receivedTotal'])document.getElementById(id).textContent='\u2014';
  }finally{metricsPending=false}
 }
 document.addEventListener('visibilitychange',updateMetrics);

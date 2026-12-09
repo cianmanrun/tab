@@ -26,18 +26,6 @@ async function limit(bucket,id,max){
   try{await save(key,{n:(item?.n||0)+1},item?.tag);return}catch{if(attempt===4)fail(429,'Please try again shortly.')}
  }
 }
-const onlineWindow=2*60*1000;
-async function activeVisitors(visitor){
- const key='metrics/online',id=sha(visitor);
- for(let attempt=0;attempt<5;attempt++){
-  const now=Date.now(),snapshot=await record(key);
-  const active=Object.fromEntries(Object.entries(snapshot?.visitors||{}).filter(([,seen])=>now-seen<onlineWindow));
-  if(active[id]>now-25000)return Object.keys(active).length;
-  active[id]=now;
-  try{await save(key,{visitors:active},snapshot?.tag);return Object.keys(active).length}
-  catch(error){if(attempt===4)throw error}
- }
-}
 async function confirmedTotal(){
  const keys=await paths('settlements/');let cents=0;
  for(let i=0;i<keys.length;i+=16){
@@ -67,11 +55,9 @@ export default async function handler(req,res){
    for(let i=0;i<keys.length;i+=16)rows.push(...await Promise.all(keys.slice(i,i+16).map(record)));
    json(rows.filter(Boolean).sort((a,b)=>b.time-a.time).map(publicBill));return;
   }
-  if(req.method==='POST'&&op==='metrics'){
-   if(!req.headers.origin||new URL(req.headers.origin).host!==req.headers.host)fail(403,'Open the TAB website to continue.');
-   check(uuid.test(req.body?.visitor),'Invalid visitor session.');
-   const [online,billKeys,paidCents]=await Promise.all([activeVisitors(req.body.visitor),paths('bills/'),confirmedTotal()]);
-   json({online,published:billKeys.length,paidCents});return;
+  if(req.method==='GET'&&op==='metrics'){
+   const [accounts,billKeys,receivedCents]=await Promise.all([paths('accounts/'),paths('bills/'),confirmedTotal()]);
+   json({registered:accounts.length,published:billKeys.length,receivedCents});return;
   }
   const session=await current(req);
   if(req.method==='GET'&&op==='me'){
