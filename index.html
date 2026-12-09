@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#01f888"><title>TAB — The bill desk</title><link rel="icon" href="tab-icon.png"><link rel="stylesheet" href="style.css?v=centered-controls"><script defer src="app.js?v=bill-gallery"></script></head>
+<body>
+<header><a class="brand" href="#desk" aria-label="TAB bill desk"><img src="tab-mark.png" alt="">TAB</a><nav aria-label="Main navigation"><button id="profileButton" class="nav-tool" aria-label="Profile" title="Profile"><span>Profile</span></button>
+<button id="rankButton" class="nav-tool" aria-label="Leaderboard" title="Leaderboard"><span>Leaderboard</span></button>
+<button data-open class="nav-tool" aria-label="Submit a bill" title="Submit a bill"><span>Submit a bill</span></button></nav></header>
+<main id="desk">
+<div class="heading"><h1>The bill desk</h1><details class="bill-filter"><summary><span id="filterName">All bills</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><fieldset id="filters"><legend class="sr">Filter by bill type</legend></fieldset></details></div>
+<div class="deck"><button id="pass" class="action" aria-label="Pass bill"><b aria-hidden="true"><svg class="cross-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6L18 18M18 6L6 18"/></svg></b></button>
+<div class="stack"><article class="receipt" tabindex="0" aria-label="Current bill. Drag left to skip or right to help.">
+<div class="inside"><div class="cardtop"><span id="category"></span></div><div class="bill"><h2 id="title"></h2><div class="sum"><strong id="amount"></strong><small id="currency">USD</small></div><p id="story"></p>
+<div id="attachments" aria-label="Bill attachments"></div></div>
+<div class="byline"><span class="avatar" aria-hidden="true"></span><span id="alias"></span></div></div></article></div>
+<button id="cover" class="action" aria-label="Help pay this bill"><b aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg></b></button></div>
+<p class="hint">Drag the bill left to skip or right to help pay.</p></main>
+<footer><span><i></i> Local preview</span><div class="footer-end"><span id="position" aria-live="polite"></span><button class="x-mark" disabled aria-label="TAB on X (link pending)" title="TAB on X (link pending)"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.64 7.584H.476l8.6-9.835L0 1.154h7.594l5.243 6.932 6.064-6.933Zm-1.29 19.49h2.039L6.487 3.24H4.299l13.312 17.403Z"/></svg></button></div></footer>
+<dialog id="modal" aria-labelledby="modalTitle"><button class="close" aria-label="Close dialog"><svg class="cross-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6L18 18M18 6L6 18"/></svg></button><div id="content"></div></dialog><div id="notice" role="status"></div></body></html>
