@@ -1,3 +1,6 @@
+import {waitUntil} from '@vercel/functions';
+import {walletOf,bind,challenge} from '../server/solana.mjs';
+import {prepare,broadcast,totals,reconcileBill} from '../server/funding.mjs';
 import {randomBytes,randomUUID,createHash,scrypt,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {record,save,read,write,size,paths,remove} from '../server/store.mjs';
@@ -26,19 +29,7 @@ async function limit(bucket,id,max){
   try{await save(key,{n:(item?.n||0)+1},item?.tag);return}catch{if(attempt===4)fail(429,'Please try again shortly.')}
  }
 }
-const usdcMint='EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
-async function settledFunding(){
- const keys=await paths('settlements/'),byBill=Object.create(null),seen=new Set();let cents=0;
- for(let i=0;i<keys.length;i+=16){
-  for(const payment of await Promise.all(keys.slice(i,i+16).map(record))){
-   if(payment?.status==='settled'&&payment.currency==='USDC'&&payment.network==='mainnet-beta'&&payment.mint===usdcMint&&payment.commitment==='finalized'&&/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(payment.signature)&&!seen.has(payment.signature)&&Number.isSafeInteger(payment.amountCents)&&payment.amountCents>0&&uuid.test(payment.billId)){
-    seen.add(payment.signature);cents+=payment.amountCents;byBill[payment.billId]=(byBill[payment.billId]||0)+payment.amountCents;
-   }
-  }
- }
- return {cents,byBill};
-}
-function publicBill(b){return {id:b.id,title:b.title,amount:b.amount,category:b.category,story:b.story,alias:b.alias,time:b.time,media:b.files.map((f,index)=>({name:f.name,type:f.type,url:'/api/tab?op=file&id='+b.id+'&index='+index}))}}
+function publicBill(b){return {id:b.id,recipient:b.recipient||null,title:b.title,amount:b.amount,category:b.category,story:b.story,alias:b.alias,time:b.time,media:b.files.map((f,index)=>({name:f.name,type:f.type,url:'/api/tab?op=file&id='+b.id+'&index='+index}))}}
 const chunkSize=2*1024*1024;
 function chunkKey(name,file,index){return 'files/'+name+'/'+file+'/'+index}
 export default async function handler(req,res){
@@ -54,18 +45,19 @@ export default async function handler(req,res){
    res.end();return;
   }
   if(req.method==='GET'&&op==='feed'){
-   const [keys,funding]=await Promise.all([paths('bills/'),settledFunding()]);const rows=[];
+   const [keys,funding]=await Promise.all([paths('bills/'),totals()]);const rows=[];
    for(let i=0;i<keys.length;i+=16)rows.push(...await Promise.all(keys.slice(i,i+16).map(record)));
-   json(rows.filter(Boolean).sort((a,b)=>b.time-a.time).map(b=>({...publicBill(b),raisedCents:funding.byBill[b.id]||0})));return;
+   json(await Promise.all(rows.filter(Boolean).sort((a,b)=>b.time-a.time).map(async b=>({...publicBill(b),recipient:b.recipient||await walletOf(b.alias),raisedCents:funding.byBill[b.id]||0}))));return;
   }
   if(req.method==='GET'&&op==='metrics'){
-   const [accounts,billKeys,funding]=await Promise.all([paths('accounts/'),paths('bills/'),settledFunding()]);
-   json({registered:accounts.length,published:billKeys.length,receivedCents:funding.cents,byBill:funding.byBill});return;
+   const [accounts,billKeys,funding]=await Promise.all([paths('accounts/'),paths('bills/'),totals(null,true)]);
+   json({leaders:funding.leaders,registered:accounts.length,published:billKeys.length,receivedCents:funding.cents,byBill:funding.byBill});return;
   }
   const session=await current(req);
   if(req.method==='GET'&&op==='me'){
-   const picks=session?await Promise.all((await paths('pickups/'+session.name+'/')).map(record)):[];
-   json({user:session?.name||null,picks:picks.filter(Boolean).map(({tag,...p})=>p)});return;
+   if(!session){json({user:null,wallet:null,picks:[]});return}
+   const [wallet,funding]=await Promise.all([walletOf(session.name),totals(session.name,true)]);
+   json({user:session.name,wallet,picks:funding.receipts,received:funding.received});return;
   }
   if(req.method!=='POST')fail(405,'Method unavailable.');
   if(!req.headers.origin||new URL(req.headers.origin).host!==req.headers.host)fail(403,'Open the TAB website to continue.');
@@ -90,6 +82,32 @@ export default async function handler(req,res){
   if(op==='logout'){if(session)await remove(session.key);setCookie(res,'',0);json({ok:true});return}
   if(!session)fail(401,'Please sign in.');
   const name=session.name;
+  if(op==='challenge'){await limit('wallet',name,30);json(await challenge(session,body.address,req.headers.origin));return}
+  if(op==='bind'){json(await bind(session,body.address,body.signature));return}
+  if(op==='prepare'||op==='broadcast'){
+   check(uuid.test(body.id),'Choose a published bill.');
+   if(op==='prepare'){
+    await limit('prepare',name,24);
+    const bill=await record('bills/'+body.id);if(!bill)fail(404,'Bill unavailable.');
+    json(await prepare(name,bill,body.cents));
+   }else{
+    check(typeof body.reference==='string'&&body.reference.length<=44,'Invalid payment reference.');
+    await limit('broadcast',name,30);
+    const result=await broadcast(name,body.id,body.reference,body.signed);
+    if(process.env.VERCEL&&result.state==='submitted'){
+     waitUntil((async()=>{
+      for(let n=0;n<8;n++){
+       await new Promise(resolve=>setTimeout(resolve,4500));
+       await reconcileBill(body.id).catch(()=>{});
+       const row=await record('funding/'+body.id);
+       if(row?.items.find(i=>i.reference===body.reference)?.state!=='submitted')break;
+      }
+     })());
+    }
+    json(result);
+   }
+   return;
+  }
   if(op==='chunk'){
    check(uuid.test(body.file)&&Number.isInteger(body.index)&&body.index>=0&&body.index<=2,'Invalid attachment.');
    check(typeof body.data==='string'&&body.data.length<=4*Math.ceil(chunkSize/3),'Invalid attachment size.');
@@ -100,6 +118,7 @@ export default async function handler(req,res){
    json({ok:true});return;
   }
   if(op==='submit'){
+   const recipient=await walletOf(name);if(!recipient)fail(409,'Link a receiving wallet before publishing.');
    check(uuid.test(body.id)&&textValue(body.title,58)&&textValue(body.story,240)&&categories.includes(body.category),'Check the bill details.');
    const cents=Math.round(body.amount*100);check(Number.isFinite(body.amount)&&cents>=1&&cents<=9999999900,'Check the amount.');
    check(Array.isArray(body.files)&&body.files.length<=8,'Choose up to eight attachments.');
@@ -116,20 +135,8 @@ export default async function handler(req,res){
     for(let i=0;i<Math.ceil(f.bytes/chunkSize);i++)check((i?await size(chunkKey(name,f.id,i)):bytes.length)===Math.min(chunkSize,f.bytes-i*chunkSize),'Attachment upload incomplete.');
     files.push({id:f.id,name:f.name,type:f.type,bytes:f.bytes});
    }
-   const bill={id:body.id,currency:'USDC',title:body.title.trim(),story:body.story.trim(),category:body.category,amount:cents/100,files,alias:name,time:Date.now()};
+   const bill={id:body.id,recipient,currency:'USDC',title:body.title.trim(),story:body.story.trim(),category:body.category,amount:cents/100,files,alias:name,time:Date.now()};
    await save(key,bill);json(publicBill(bill));return;
-  }
-  if(op==='preview'){
-   check(uuid.test(body.id)||/^sample-[0-5]$/.test(body.id),'Invalid bill.');
-   const b=uuid.test(body.id)?await record('bills/'+body.id):null;
-   const sampleAmounts=[184.72,1260,318.45,246,92.6,67.18];
-   if(!b&&!/^sample-[0-5]$/.test(body.id))fail(404,'Bill unavailable.');
-   const target=Math.round((b?.amount??sampleAmounts[Number(body.id.slice(-1))])*100);
-   const funding=await settledFunding(),remaining=Math.max(0,target-(funding.byBill[body.id]||0));
-   check(Number.isSafeInteger(body.cents)&&body.cents>0&&body.cents<=remaining,'The amount exceeds the current balance. Reopen the bill to check the remaining amount.');
-   const key='pickups/'+name+'/'+body.id,existing=await record(key);
-   await save(key,{id:body.id,title:b?.title||'Example bill',alias:b?.alias||'TAB',amount:body.cents/100,donor:name,time:Date.now()},existing?.tag);
-   json({ok:true});return;
   }
   fail(404,'Unknown action.');
  }catch(error){

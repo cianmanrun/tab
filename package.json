@@ -1,1 +1,26 @@
-{"type":"module","private":true,"name":"tab-bill-desk","dependencies":{"@vercel/blob":"2.9.0"}}
+{
+  "type": "module",
+  "private": true,
+  "name": "tab-bill-desk",
+  "dependencies": {
+    "@noble/curves": "2.5.0",
+    "@solana-program/token": "0.18.0",
+    "@solana/kit": "8.6.0",
+    "@vercel/blob": "2.9.0",
+    "@vercel/functions": "3.12.2",
+    "@wallet-standard/app": "1.1.0",
+    "bs58": "6.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "4.6.7"
+    }
+  },
+  "scripts": {
+    "build:wallet": "esbuild client/wallet.js --bundle --format=iife --global-name=TabWallet --minify --outfile=dist/wallet.js",
+    "test": "node --test test/payments.test.mjs"
+  }
+}

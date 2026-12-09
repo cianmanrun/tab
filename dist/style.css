@@ -157,3 +157,4 @@ body {grid-template-rows:72px minmax(0,1fr) auto}
 #helpAmount {font-size:22px;font-weight:600}
 #helpForm p {margin:2px 0}
 #helpError:empty {display:none}
+#emptySubmit[hidden],#manageWallet[hidden]{display:none}.break{overflow-wrap:anywhere}#walletList{display:grid;gap:9px}#walletList button{margin:0}#walletError:empty{display:none}#receiptLink a,#records a,#walletList a{color:#155334;text-decoration:underline;text-underline-offset:2px;font-size:13px}

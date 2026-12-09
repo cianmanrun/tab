@@ -1,16 +1,8 @@
 const $ = s => document.querySelector(s);
 const categories = ['Utilities','Housing','Car','Debt','Crypto loss'];
-const samples = [
- ['June power bill','Utilities',184.72,'My hours got cut just as the summer heat kicked in. A little help keeping the lights on would go a long way.','nightowl'],
- ['A mortgage instalment','Housing',1260,'One missed shift turned into a tight month. This would cover my share of the mortgage.','maple'],
- ['Keeping the car','Car',318.45,'This car gets me to the early shift before the buses start running. One payment is coming up.','earlybird'],
- ['Last student loan payment','Debt',246,'After years of chipping away, this is the last payment on my student loan.','smallsteps'],
- ['A rough trade','Crypto loss',92.6,'I closed a losing position. Sharing the loss here in case someone feels like picking it up.','paperhands'],
- ['Water for the month','Utilities',67.18,'My first water bill after moving into a place of my own.','westwindow']
-].map(([title,category,amount,story,alias],i)=>({id:'sample-'+i,title,category,amount,story,alias,sample:true}));
 const tokenAmount=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money=n=>tokenAmount.format(n)+' USDC';
-let user=null,bills=[],payments=[],queue=[],filter='All',timer;
+let boundWallet=null,adapter=null,received=[],leaders=[],user=null,bills=[],payments=[],queue=[],filter='All',timer;
 const modal=$('#modal'),receipt=$('.receipt');
 function note(msg){$('#notice').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#notice').textContent='',3500)}
 async function api(op,body){
@@ -20,13 +12,14 @@ async function api(op,body){
  return result;
 }
 function updateAccount(me){
- user=me.user;payments=me.picks||[];
+ if(user!==me.user)adapter=null;
+ user=me.user;boundWallet=me.wallet||null;payments=me.picks||[];received=me.received||[];
  $('#profileButton span').textContent=user?'@'+user:'Profile';
  $('#profileButton').title=user?'Profile: @'+user:'Profile';
 }
 async function load(){
  const [me,shared]=await Promise.all([api('me'),api('feed')]);
- updateAccount(me);bills=[...shared,...samples];resetDeck();
+ updateAccount(me);bills=shared;resetDeck();
 }
 let accountRequest=null,registering=false;
 function authMode(register){
@@ -83,16 +76,17 @@ function renderFunding(bill){
  $('#fundBar').max=target;$('#fundBar').value=Math.min(raised,target);
  $('#fundRaised').textContent=money(raised/100)+' raised';
  $('#fundLeft').textContent=remaining?money(remaining/100)+' left':'Fully funded';
- $('#cover').disabled=!remaining;
+ $('#cover').disabled=!remaining||!bill.recipient||bill.alias===user;
 }
 function render(){
  const b=queue[0];
  $('#category').textContent=b?b.category:'All clear';
- $('#title').textContent=b?b.title:'End of the stack';
+ $('#title').textContent=b?b.title:(filter==='All'?'No public bills yet':'No matching bills');
  $('#amount').textContent=b?tokenAmount.format(b.amount):'';
- $('#story').textContent=b?b.story:'Choose another category or submit a bill to the desk.';
+ $('#story').textContent=b?b.story:'Publish a bill with your verified receiving wallet to accept USDC.';
  $('#alias').textContent=b?'@'+b.alias:'TAB';
  $('#currency').hidden=!b;
+ $('#emptySubmit').hidden=Boolean(b);
  const alias=b?.alias||'';
  $('.avatar').textContent=Array.from(alias).slice(0,2).join('').toUpperCase();
  $('.avatar').hidden=!b;
@@ -107,11 +101,6 @@ function renderAttachment(bill){
  const files=bill?.proofs??(bill?.proof?[bill.proof]:[]);
  attachments=files.map(file=>({url:URL.createObjectURL(file),name:file.name,pdf:file.type==='application/pdf',uploaded:true}));
  if(bill?.media)attachments=bill.media.map(f=>({url:f.url,name:f.name,pdf:f.type==='application/pdf'}));
- if(bill?.sample){
-  const id=bill.id.split('-')[1];
-  attachments.push({url:'statements/'+id+'.png',name:'Statement'});
-  if(id==='0')attachments.push({url:'statements/0-detail.png',name:'Billing detail'});
- }
  const strip=$('#attachments');strip.replaceChildren();strip.hidden=!attachments.length;
  attachments.slice(0,4).forEach((item,i)=>{
   const btn=document.createElement('button');btn.type='button';btn.className='proof-tile';
@@ -156,35 +145,43 @@ function activityRow(container,title,detail,value){
 }
 async function profile(){
  if(!await authenticate())return;
- show('<h2 id="modalTitle">Your profile</h2><p id="profileName"></p><div class="switch"><button id="picked">Picked up</button><button id="submitted">Submitted</button></div><div id="records"></div><button class="account-secondary" id="signout">Sign out</button>');
+ try{updateAccount(await api('me'))}catch{note('Could not refresh your profile.');return}
+ show('<h2 id="modalTitle">Your profile</h2><p id="profileName"></p><p class="break" id="walletAddress"></p><button class="account-secondary" id="manageWallet">Link wallet</button><div class="switch"><button id="picked">Sent</button><button id="incoming">Received</button><button id="submitted">Submitted</button></div><div id="records"></div><button class="account-secondary" id="signout">Sign out</button>');
  $('#profileName').textContent='@'+user;
+ $('#walletAddress').textContent=boundWallet?'Solana: '+boundWallet:'Link a wallet to publish or pay.';
+ $('#manageWallet').hidden=Boolean(boundWallet);
+ $('#manageWallet').onclick=async()=>{try{await connectWallet();profile()}catch(error){note(error.message)}};
  $('#signout').onclick=async e=>{
   const btn=e.currentTarget;btn.disabled=true;
   try{await api('logout',{});updateAccount({user:null});resetDeck();modal.close();note('Signed out.')}
   catch(error){note(error.message);btn.disabled=false}
  };
- function display(submitted){
-  $('#picked').setAttribute('aria-pressed',String(!submitted));
-  $('#submitted').setAttribute('aria-pressed',String(submitted));
+ function display(tab){
+  for(const key of ['picked','incoming','submitted'])$('#'+key).setAttribute('aria-pressed',String(key===tab));
   const list=$('#records');list.replaceChildren();
-  const entries=submitted?bills.filter(b=>!b.sample&&b.alias===user).sort((a,b)=>(b.time||0)-(a.time||0)):[...payments].sort((a,b)=>b.time-a.time);
-  if(!entries.length)list.textContent=submitted?'Your submitted bills will appear here.':'Your picked-up bills will appear here.';
+  const sent=tab==='picked',posted=tab==='submitted';
+  const entries=posted?bills.filter(b=>b.alias===user):sent?payments:received;
+  if(!entries.length)list.textContent=posted?'Your submitted bills will appear here.':sent?'Your payment requests will appear here.':'Verified incoming payments will appear here.';
   for(const entry of entries){
-   const status=submitted?'Published':'Preview pickup';
-   activityRow(list,entry.title,'@'+entry.alias+' / '+status,entry.amount);
+   const detail=posted?money((entry.raisedCents||0)/100)+' received':(sent?'To @'+entry.alias:'From @'+entry.donor)+' / '+entry.state;
+   activityRow(list,entry.title,detail,entry.amount);
+   if(!posted&&entry.signature)list.append(explorerLink(entry.signature));
   }
  }
- $('#picked').onclick=()=>display(false);$('#submitted').onclick=()=>display(true);display(false);
+ for(const key of ['picked','incoming','submitted'])$('#'+key).onclick=()=>display(key);
+ display('picked');
 }
 function leaderboard(){
- show('<h2 id="modalTitle">Leaderboard</h2><p>Donors are ranked by confirmed payments.</p><div id="rankings">No settled donations yet.</div>');
+ show('<h2 id="modalTitle">Leaderboard</h2><p>Donors are ranked by confirmed payments.</p><div id="rankings"></div>');
+ const list=$('#rankings');if(!leaders.length)list.textContent='No settled donations yet.';
+ leaders.forEach((item,i)=>activityRow(list,(i+1)+'. @'+item.name,'Verified contributions',item.cents/100));
 }
 function show(html){$('#content').onkeydown=null;$('#content').innerHTML=html;modal.setAttribute('aria-labelledby','modalTitle');modal.showModal()}
 function cover(){
- const bill=queue[0];if(!bill||modal.open)return;
+ const bill=queue[0];if(!bill||!bill.recipient||modal.open)return;
  const {remaining}=fundingFor(bill);if(!remaining)return;
- show('<h2 id="modalTitle">Help pay this bill</h2><p id="confirmTitle"></p><form id="helpForm"><label for="helpAmount">Your contribution (USDC)</label><input id="helpAmount" type="number" inputmode="decimal" step="0.01" min="0.01" required><div class="portions" role="group" aria-label="Percentage of remaining balance"></div><small id="portionBasis"></small><p>Payment preview. No money will be transferred.</p><p role="status" id="helpError"></p><button class="primary" id="confirm">Save preview</button></form>');
- $('#confirmTitle').textContent=bill.title+' / @'+bill.alias;
+ show('<h2 id="modalTitle">Help pay this bill</h2><p id="confirmTitle"></p><form id="helpForm"><label for="helpAmount">Your contribution (USDC)</label><input id="helpAmount" type="number" inputmode="decimal" step="0.01" min="0.01" required><div class="portions" role="group" aria-label="Percentage of remaining balance"></div><small id="portionBasis"></small><p class="break" id="recipient"></p><p>Your wallet sends USDC directly to this address. You pay the SOL network fee and any cost to create the receiving token account.</p><p role="status" id="helpError"></p><button class="primary" id="confirm">Continue to wallet</button></form>');
+ $('#confirmTitle').textContent=bill.title+' / @'+bill.alias;$('#recipient').textContent='Recipient: '+bill.recipient;
  const amount=$('#helpAmount'),form=$('#helpForm'),group=$('.portions');
  amount.max=(remaining/100).toFixed(2);
  $('#portionBasis').textContent='Percentages apply to the '+money(remaining/100)+' still needed.';
@@ -201,9 +198,9 @@ function cover(){
   const cents=Math.round(amount.valueAsNumber*100),btn=$('#confirm');btn.disabled=true;
   try{
    if(!await authenticate())return;
-   await api('preview',{id:bill.id,cents});updateAccount(await api('me'));resetDeck();modal.close();note('Preview saved. No payment was made.');
-  }catch(error){$('#helpError').textContent=error.message;updateMetrics()}
-  finally{btn.disabled=false}
+   await payBill(bill,cents,btn);
+  }catch(error){const el=$('#helpError')||$('#paymentStatus');if(el)el.textContent=error.message+' Check Profile before retrying a signed payment.';updateMetrics()}
+  finally{btn.disabled=false;btn.textContent='Continue to wallet'}
  };
 }
 function submitBill(){
@@ -239,7 +236,8 @@ function submitBill(){
   const btn=form.querySelector('.primary');btn.disabled=true;
   const id=form.dataset.billId||(form.dataset.billId=crypto.randomUUID());
   try{
-   btn.textContent='Publishing?';
+   if(!boundWallet)await connectWallet();
+   btn.textContent='Publishing...';
    const bill=await api('submit',{id,title,story,category:f.get('category'),amount:Number(f.get('amount')),files:await uploadFiles(selected)});
    bills=[bill,...bills.filter(b=>b.id!==bill.id)];choose('All');modal.close();note('Your bill is on the desk.');updateMetrics();
   }catch(error){$('#file-error').textContent=error.message;if(error.status===401)updateAccount({user:null})}
@@ -261,6 +259,7 @@ for(const category of ['All',...categories]){
 }
 document.addEventListener('pointerdown',e=>{if(!billFilter.contains(e.target))billFilter.open=false});
 billFilter.addEventListener('keydown',e=>{if(e.key==='Escape'){billFilter.open=false;billFilter.querySelector('summary').focus()}});
+$('#emptySubmit').onclick=submitBill;
 $('#profileButton').onclick=profile;
 $('#rankButton').onclick=leaderboard;
 $('.close').onclick=()=>modal.close();
@@ -323,7 +322,7 @@ function finish(e,commit){
 window.addEventListener('pointerup',e=>finish(e,true));
 window.addEventListener('pointercancel',e=>finish(e,false));
 receipt.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=false}},true);
-load().catch(()=>{bills=[...samples];resetDeck();note('Could not load the shared desk. Refresh to retry.')});
+load().catch(()=>{bills=[];resetDeck();note('Could not load the shared desk. Refresh to retry.')});
 
 const donationAddress=$('#copyDonation code').textContent.trim();
 $('#copyDonation').onclick=async()=>{
@@ -336,9 +335,16 @@ async function updateMetrics(){
  metricsPending=true;
  try{
   const data=await api('metrics');
+  leaders=data.leaders||[];
   $('#registeredCount').textContent=data.registered.toLocaleString('en-US');
   $('#postedCount').textContent=data.published.toLocaleString('en-US');
   $('#receivedTotal').textContent=money(data.receivedCents/100);
+  if(data.published!==bills.length&&!modal.open&&!busy){
+   const current=queue[0]?.id;
+   bills=await api('feed');resetDeck();
+   const index=queue.findIndex(b=>b.id===current);
+   if(index>0){queue.unshift(...queue.splice(index,1));render()}
+  }
   for(const bill of bills)bill.raisedCents=data.byBill?.[bill.id]||0;
   renderFunding(queue[0]);
  }catch{
