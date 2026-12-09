@@ -26,12 +26,13 @@ async function limit(bucket,id,max){
   try{await save(key,{n:(item?.n||0)+1},item?.tag);return}catch{if(attempt===4)fail(429,'Please try again shortly.')}
  }
 }
+const usdcMint='EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 async function settledFunding(){
- const keys=await paths('settlements/'),byBill=Object.create(null);let cents=0;
+ const keys=await paths('settlements/'),byBill=Object.create(null),seen=new Set();let cents=0;
  for(let i=0;i<keys.length;i+=16){
   for(const payment of await Promise.all(keys.slice(i,i+16).map(record))){
-   if(payment?.status==='settled'&&payment.currency==='USD'&&Number.isSafeInteger(payment.amountCents)&&payment.amountCents>0&&uuid.test(payment.billId)){
-    cents+=payment.amountCents;byBill[payment.billId]=(byBill[payment.billId]||0)+payment.amountCents;
+   if(payment?.status==='settled'&&payment.currency==='USDC'&&payment.network==='mainnet-beta'&&payment.mint===usdcMint&&payment.commitment==='finalized'&&/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(payment.signature)&&!seen.has(payment.signature)&&Number.isSafeInteger(payment.amountCents)&&payment.amountCents>0&&uuid.test(payment.billId)){
+    seen.add(payment.signature);cents+=payment.amountCents;byBill[payment.billId]=(byBill[payment.billId]||0)+payment.amountCents;
    }
   }
  }
@@ -115,7 +116,7 @@ export default async function handler(req,res){
     for(let i=0;i<Math.ceil(f.bytes/chunkSize);i++)check((i?await size(chunkKey(name,f.id,i)):bytes.length)===Math.min(chunkSize,f.bytes-i*chunkSize),'Attachment upload incomplete.');
     files.push({id:f.id,name:f.name,type:f.type,bytes:f.bytes});
    }
-   const bill={id:body.id,title:body.title.trim(),story:body.story.trim(),category:body.category,amount:cents/100,files,alias:name,time:Date.now()};
+   const bill={id:body.id,currency:'USDC',title:body.title.trim(),story:body.story.trim(),category:body.category,amount:cents/100,files,alias:name,time:Date.now()};
    await save(key,bill);json(publicBill(bill));return;
   }
   if(op==='preview'){
