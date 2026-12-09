@@ -26,14 +26,16 @@ async function limit(bucket,id,max){
   try{await save(key,{n:(item?.n||0)+1},item?.tag);return}catch{if(attempt===4)fail(429,'Please try again shortly.')}
  }
 }
-async function confirmedTotal(){
- const keys=await paths('settlements/');let cents=0;
+async function settledFunding(){
+ const keys=await paths('settlements/'),byBill=Object.create(null);let cents=0;
  for(let i=0;i<keys.length;i+=16){
   for(const payment of await Promise.all(keys.slice(i,i+16).map(record))){
-   if(payment?.status==='settled'&&payment.currency==='USD'&&Number.isSafeInteger(payment.amountCents)&&payment.amountCents>0)cents+=payment.amountCents;
+   if(payment?.status==='settled'&&payment.currency==='USD'&&Number.isSafeInteger(payment.amountCents)&&payment.amountCents>0&&uuid.test(payment.billId)){
+    cents+=payment.amountCents;byBill[payment.billId]=(byBill[payment.billId]||0)+payment.amountCents;
+   }
   }
  }
- return cents;
+ return {cents,byBill};
 }
 function publicBill(b){return {id:b.id,title:b.title,amount:b.amount,category:b.category,story:b.story,alias:b.alias,time:b.time,media:b.files.map((f,index)=>({name:f.name,type:f.type,url:'/api/tab?op=file&id='+b.id+'&index='+index}))}}
 const chunkSize=2*1024*1024;
@@ -51,13 +53,13 @@ export default async function handler(req,res){
    res.end();return;
   }
   if(req.method==='GET'&&op==='feed'){
-   const keys=await paths('bills/');const rows=[];
+   const [keys,funding]=await Promise.all([paths('bills/'),settledFunding()]);const rows=[];
    for(let i=0;i<keys.length;i+=16)rows.push(...await Promise.all(keys.slice(i,i+16).map(record)));
-   json(rows.filter(Boolean).sort((a,b)=>b.time-a.time).map(publicBill));return;
+   json(rows.filter(Boolean).sort((a,b)=>b.time-a.time).map(b=>({...publicBill(b),raisedCents:funding.byBill[b.id]||0})));return;
   }
   if(req.method==='GET'&&op==='metrics'){
-   const [accounts,billKeys,receivedCents]=await Promise.all([paths('accounts/'),paths('bills/'),confirmedTotal()]);
-   json({registered:accounts.length,published:billKeys.length,receivedCents});return;
+   const [accounts,billKeys,funding]=await Promise.all([paths('accounts/'),paths('bills/'),settledFunding()]);
+   json({registered:accounts.length,published:billKeys.length,receivedCents:funding.cents,byBill:funding.byBill});return;
   }
   const session=await current(req);
   if(req.method==='GET'&&op==='me'){
@@ -121,8 +123,11 @@ export default async function handler(req,res){
    const b=uuid.test(body.id)?await record('bills/'+body.id):null;
    const sampleAmounts=[184.72,1260,318.45,246,92.6,67.18];
    if(!b&&!/^sample-[0-5]$/.test(body.id))fail(404,'Bill unavailable.');
-   const key='pickups/'+name+'/'+body.id;
-   if(!await record(key))await save(key,{id:body.id,title:b?.title||'Example bill',alias:b?.alias||'TAB',amount:b?.amount??sampleAmounts[Number(body.id.slice(-1))],donor:name,time:Date.now()});
+   const target=Math.round((b?.amount??sampleAmounts[Number(body.id.slice(-1))])*100);
+   const funding=await settledFunding(),remaining=Math.max(0,target-(funding.byBill[body.id]||0));
+   check(Number.isSafeInteger(body.cents)&&body.cents>0&&body.cents<=remaining,'The amount exceeds the current balance. Reopen the bill to check the remaining amount.');
+   const key='pickups/'+name+'/'+body.id,existing=await record(key);
+   await save(key,{id:body.id,title:b?.title||'Example bill',alias:b?.alias||'TAB',amount:body.cents/100,donor:name,time:Date.now()},existing?.tag);
    json({ok:true});return;
   }
   fail(404,'Unknown action.');
