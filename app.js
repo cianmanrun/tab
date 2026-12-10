@@ -204,11 +204,13 @@ function cover(){
  };
 }
 function submitBill(){
- show('<h2 id="modalTitle">Submit a bill.</h2><p>Your username, story and attachments will be public. Remove private details before sharing.</p><form><label>Bill title<input name="title" required maxlength="58" placeholder="e.g. My electricity bill"></label><label>Category<select name="category"></select></label><label>Funding target in USDC<input name="amount" type="number" min="0.01" max="99999999" step="0.01" required></label><label>Your story<textarea name="story" rows="3" required maxlength="240"></textarea></label><label>Attachments (optional) &middot; Up to 8 JPG, PNG or PDF files, 5 MB each<input name="proof" type="file" multiple accept="image/jpeg,image/png,application/pdf"></label><div id="selected-files"></div><p id="file-error" role="status"></p><button class="primary">Add to the bill desk →</button></form>');
+ show('<h2 id="modalTitle">Submit a bill.</h2><p>Your username, story and attachments will be public. Remove private details before sharing.</p><form><label>Bill title<input name="title" required maxlength="58" placeholder="e.g. My electricity bill"></label><label>Category<select name="category"></select></label><label>Funding target in USDC<input name="amount" type="number" min="0.01" max="99999999" step="0.01" required></label><label>Your story<textarea name="story" rows="3" required maxlength="240"></textarea></label><label>Attachments (optional) &middot; Up to 8 JPG, PNG or PDF files, 5 MB each</label><input name="proof" type="file" multiple accept="image/jpeg,image/png,application/pdf" hidden><div class="upload-action"><button type="button" id="chooseFiles">Choose files</button><span id="fileCount" role="status">No files selected</span></div><div id="selected-files"></div><p id="file-error" role="status"></p><button class="primary">Add to the bill desk →</button></form>');
  const form=$('#content form');for(const c of categories)form.elements.category.add(new Option(c,c));
  const selected=[];
  const picker=form.elements.proof;
+ $("#chooseFiles").onclick=()=>picker.click();
  function renderFiles(){
+  $('#fileCount').textContent=selected.length ? selected.length+' file'+(selected.length===1?'':'s')+' selected' : 'No files selected';
   const list=$('#selected-files');list.replaceChildren();
   selected.forEach((file,index)=>{
    const row=document.createElement('div'),name=document.createElement('span'),remove=document.createElement('button');
