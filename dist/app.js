@@ -353,10 +353,6 @@ async function updateMetrics(){
   $('#registeredCount').textContent=(data.registered+(bots?.registered??0)).toLocaleString('en-US');
   $('#postedCount').textContent=data.published.toLocaleString('en-US');
   $('#receivedTotal').textContent=money((data.receivedCents+(bots?.cents??0))/100);
-  $('#activityBreakdown').hidden=!bots;
-  if(bots){
-   $('#activityBreakdown').textContent='Confirmed receipts: '+money(data.receivedCents/100)+' / Example entries: '+money(bots.cents/100);
-  }
   if(data.published!==bills.length&&!modal.open&&!busy){
    const current=queue[0]?.id;
    bills=await api('feed');resetDeck();
@@ -366,7 +362,6 @@ async function updateMetrics(){
   for(const bill of bills)bill.raisedCents=data.byBill?.[bill.id]||0;
   renderFunding(queue[0]);
  }catch{
-  $('#activityBreakdown').hidden=true;
   for(const id of ['registeredCount','postedCount','receivedTotal'])document.getElementById(id).textContent='\u2014';
  }finally{metricsPending=false}
 }
