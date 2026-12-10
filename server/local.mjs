@@ -8,6 +8,9 @@ http.createServer(async(req,res)=>{
  try{
   const u=new URL(req.url,'http://localhost');
   if(u.pathname==='/api/tab'){
+   if(process.env.TAB_SIMULATION==='1'&&['prepare','broadcast','challenge','bind'].includes(u.searchParams.get('op'))){
+    res.writeHead(403,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Wallet transactions are disabled on this local desk.'}));return;
+   }
    if(req.method==='POST'){
     let length=0;const chunks=[];
     for await(const chunk of req){length+=chunk.length;if(length>3000000){res.writeHead(413);res.end();return}chunks.push(chunk)}

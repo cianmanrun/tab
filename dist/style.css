@@ -158,3 +158,5 @@ body {grid-template-rows:72px minmax(0,1fr) auto}
 #helpForm p {margin:2px 0}
 #helpError:empty {display:none}
 #emptySubmit[hidden],#manageWallet[hidden]{display:none}.break{overflow-wrap:anywhere}#walletList{display:grid;gap:9px}#walletList button{margin:0}#walletError:empty{display:none}#receiptLink a,#records a,#walletList a{color:#155334;text-decoration:underline;text-underline-offset:2px;font-size:13px}
+
+.upload-action{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.upload-action button{border-radius:9px;padding:8px 14px;background:#d9edde;color:#15251a;font:inherit}.upload-action span{font-size:13px}.upload-action button:focus-visible{outline:2px solid currentColor;outline-offset:2px}input[name=proof][hidden]{display:none}
