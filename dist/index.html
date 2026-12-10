@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>if(location.hostname==="cianmanrun.github.io")location.replace("https://tab-bill-desk.vercel.app/"+location.search+location.hash);else if(location.origin==="http://127.0.0.1:4387")location.replace("http://127.0.0.1:4390/"+location.search+location.hash);</script><meta name="theme-color" content="#01f888"><title>TAB — The bill desk</title><link rel="icon" href="tab-icon.png"><link rel="stylesheet" href="style.css?v=mainnet-payments"><script defer src="wallet.js"></script><script defer src="wallet-ui.js"></script><script defer src="app.js?v=mainnet-payments"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>if(location.hostname==="cianmanrun.github.io")location.replace("https://tab-bill-desk.vercel.app/"+location.search+location.hash);else if(location.origin==="http://127.0.0.1:4387")location.replace("http://127.0.0.1:4390/"+location.search+location.hash);</script><meta name="theme-color" content="#01f888"><title>TAB — The bill desk</title><link rel="icon" href="tab-icon.png"><link rel="stylesheet" href="style.css?v=mainnet-payments"><script defer src="wallet.js"></script><script defer src="wallet-ui.js"></script><script defer src="app.js?v=activity-totals"></script></head>
 <body>
 <header><a class="brand" href="#desk" aria-label="TAB bill desk"><img src="tab-mark.png" alt="">TAB</a><nav aria-label="Main navigation"><button id="profileButton" class="nav-tool" aria-label="Profile" title="Profile"><span>Profile</span></button>
 <button id="rankButton" class="nav-tool" aria-label="Leaderboard" title="Leaderboard"><span>Leaderboard</span></button>
@@ -14,10 +14,10 @@
 <button id="cover" class="action" aria-label="Help pay this bill"><b aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg></b></button></div>
 <p class="hint">Drag the bill left to skip or right to help pay.</p>
 <dl class="desk-stats" aria-label="Platform totals">
-<div><dt>Registered users</dt><dd id="registeredCount">&mdash;</dd></div>
+<div><dt>Total accounts</dt><dd id="registeredCount">&mdash;</dd></div>
 <div><dt>Bills posted</dt><dd id="postedCount">&mdash;</dd></div>
-<div title="Confirmed donations received for user bills, in Solana USDC"><dt>Received for bills</dt><dd id="receivedTotal">&mdash;</dd></div>
-</dl><small id="simulationSummary" hidden></small></main>
+<div><dt>Total bill activity</dt><dd id="receivedTotal">&mdash;</dd></div>
+</dl><small id="activityBreakdown" hidden></small></main>
 <footer class="desk-footer">
 <div class="desk-contact"><a class="dev-x" href="https://x.com/cianmanrun" target="_blank" rel="noopener noreferrer" aria-label="Developer on X: @cianmanrun"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.64 7.584H.476l8.6-9.835L0 1.154h7.594l5.243 6.932 6.064-6.933Zm-1.29 19.49h2.039L6.487 3.24H4.299l13.312 17.403Z"/></svg><span>@cianmanrun</span></a>
 <div class="donation"><span>Donate USDC &middot; Solana</span><button id="copyDonation" title="Copy Solana donation address" aria-label="Copy Solana donation address"><code>A8hx79RHDBchvauS4updzkyVyZyetHK7VjXwxLwUSHk1</code><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg></button></div></div></footer>

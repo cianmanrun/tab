@@ -80,7 +80,7 @@ function renderFunding(bill){
 }
 function render(){
  const b=queue[0];
- $('#category').textContent=b?b.category+(b.showcase?' / Bot activity':''):'All clear';
+ $('#category').textContent=b?b.category+(b.showcase?' / Example bill':''):'All clear';
  $('#title').textContent=b?b.title:(filter==='All'?'No public bills yet':'No matching bills');
  $('#amount').textContent=b?tokenAmount.format(b.amount):'';
  $('#story').textContent=b?b.story:'Publish a bill with your verified receiving wallet to accept USDC.';
@@ -176,7 +176,7 @@ function leaderboard(){
  const list=$('#rankings');if(!leaders.length)list.textContent='No settled donations yet.';
  leaders.forEach((item,i)=>activityRow(list,(i+1)+'. @'+item.name,'Verified contributions',item.cents/100));
  if(botLeaders.length){
-  const heading=document.createElement('h3');heading.textContent='Simulated contributions';list.append(heading);
+  const heading=document.createElement('h3');heading.textContent='Example entries';list.append(heading);
   botLeaders.forEach((item,i)=>activityRow(list,(i+1)+'. @'+item.name,'Bot account',item.cents/100));
  }
 }
@@ -349,11 +349,14 @@ async function updateMetrics(){
   const data=await api('metrics');
   leaders=data.leaders||[];
   botLeaders=data.simulation?.leaders||[];
-  $('#simulationSummary').hidden=!data.simulation;
-  if(data.simulation)$('#simulationSummary').textContent=data.simulation.registered+' bot accounts / '+money(data.simulation.cents/100)+' simulated';
-  $('#registeredCount').textContent=data.registered.toLocaleString('en-US');
+  const bots=data.simulation;
+  $('#registeredCount').textContent=(data.registered+(bots?.registered??0)).toLocaleString('en-US');
   $('#postedCount').textContent=data.published.toLocaleString('en-US');
-  $('#receivedTotal').textContent=money(data.receivedCents/100);
+  $('#receivedTotal').textContent=money((data.receivedCents+(bots?.cents??0))/100);
+  $('#activityBreakdown').hidden=!bots;
+  if(bots){
+   $('#activityBreakdown').textContent='Confirmed receipts: '+money(data.receivedCents/100)+' / Example entries: '+money(bots.cents/100);
+  }
   if(data.published!==bills.length&&!modal.open&&!busy){
    const current=queue[0]?.id;
    bills=await api('feed');resetDeck();
@@ -363,6 +366,7 @@ async function updateMetrics(){
   for(const bill of bills)bill.raisedCents=data.byBill?.[bill.id]||0;
   renderFunding(queue[0]);
  }catch{
+  $('#activityBreakdown').hidden=true;
   for(const id of ['registeredCount','postedCount','receivedTotal'])document.getElementById(id).textContent='\u2014';
  }finally{metricsPending=false}
 }
