@@ -1,3 +1,4 @@
+import designActivity from '../server/design-activity.json' with {type:'json'};
 import {waitUntil} from '@vercel/functions';
 import {walletOf,bind,challenge} from '../server/solana.mjs';
 import {prepare,broadcast,totals,reconcileBill} from '../server/funding.mjs';
@@ -37,6 +38,7 @@ export default async function handler(req,res){
  try{
   const url=new URL(req.url,'https://tab.invalid'),op=url.searchParams.get('op');
   const json=value=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value))};
+  const studio=process.env.TAB_DESK_MODE==='mixed';
   if(req.method==='GET'&&op==='file'){
    const id=url.searchParams.get('id'),index=Number(url.searchParams.get('index'));check(uuid.test(id)&&Number.isInteger(index),'Invalid attachment.');
    const bill=await record('bills/'+id),file=bill?.files[index];if(!file)fail(404,'Attachment unavailable.');
@@ -47,11 +49,13 @@ export default async function handler(req,res){
   if(req.method==='GET'&&op==='feed'){
    const [keys,funding]=await Promise.all([paths('bills/'),totals()]);const rows=[];
    for(let i=0;i<keys.length;i+=16)rows.push(...await Promise.all(keys.slice(i,i+16).map(record)));
-   json(await Promise.all(rows.filter(Boolean).sort((a,b)=>b.time-a.time).map(async b=>({...publicBill(b),recipient:b.recipient||await walletOf(b.alias),raisedCents:funding.byBill[b.id]||0}))));return;
+   const live=await Promise.all(rows.filter(Boolean).sort((a,b)=>b.time-a.time).map(async b=>({...publicBill(b),recipient:b.recipient||await walletOf(b.alias),raisedCents:funding.byBill[b.id]||0})));
+   json(studio?live.concat(designActivity.feed):live);return;
   }
   if(req.method==='GET'&&op==='metrics'){
    const [accounts,billKeys,funding]=await Promise.all([paths('accounts/'),paths('bills/'),totals(null,true)]);
-   json({leaders:funding.leaders,registered:accounts.length,published:billKeys.length,receivedCents:funding.cents,byBill:funding.byBill});return;
+   const sample=studio?designActivity.metrics:null;
+   json({leaders:funding.leaders,registered:accounts.length,published:billKeys.length+(sample?.published||0),receivedCents:funding.cents,byBill:{...sample?.byBill,...funding.byBill},...(sample?{simulation:{registered:sample.registered,cents:sample.receivedCents,leaders:sample.leaders}}:{})});return;
   }
   const session=await current(req);
   if(req.method==='GET'&&op==='me'){
