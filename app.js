@@ -2,7 +2,7 @@ const $ = s => document.querySelector(s);
 const categories = ['Utilities','Housing','Car','Debt','Crypto loss'];
 const tokenAmount=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money=n=>tokenAmount.format(n)+' USDC';
-let boundWallet=null,adapter=null,received=[],leaders=[],user=null,bills=[],payments=[],queue=[],filter='All',timer;
+let boundWallet=null,adapter=null,received=[],leaders=[],botLeaders=[],user=null,bills=[],payments=[],queue=[],filter='All',timer;
 const modal=$('#modal'),receipt=$('.receipt');
 function note(msg){$('#notice').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#notice').textContent='',3500)}
 async function api(op,body){
@@ -76,11 +76,11 @@ function renderFunding(bill){
  $('#fundBar').max=target;$('#fundBar').value=Math.min(raised,target);
  $('#fundRaised').textContent=money(raised/100)+' raised';
  $('#fundLeft').textContent=remaining?money(remaining/100)+' left':'Fully funded';
- $('#cover').disabled=!remaining||!bill.recipient||bill.alias===user;
+ $('#cover').disabled=!remaining||(!bill.recipient&&!bill.showcase)||bill.alias===user;
 }
 function render(){
  const b=queue[0];
- $('#category').textContent=b?b.category:'All clear';
+ $('#category').textContent=b?b.category+(b.showcase?' / Bot activity':''):'All clear';
  $('#title').textContent=b?b.title:(filter==='All'?'No public bills yet':'No matching bills');
  $('#amount').textContent=b?tokenAmount.format(b.amount):'';
  $('#story').textContent=b?b.story:'Publish a bill with your verified receiving wallet to accept USDC.';
@@ -172,13 +172,17 @@ async function profile(){
  display('picked');
 }
 function leaderboard(){
- show('<h2 id="modalTitle">Leaderboard</h2><p>Donors are ranked by confirmed payments.</p><div id="rankings"></div>');
+ show('<h2 id="modalTitle">Leaderboard</h2><p>Confirmed on Solana</p><div id="rankings"></div>');
  const list=$('#rankings');if(!leaders.length)list.textContent='No settled donations yet.';
  leaders.forEach((item,i)=>activityRow(list,(i+1)+'. @'+item.name,'Verified contributions',item.cents/100));
+ if(botLeaders.length){
+  const heading=document.createElement('h3');heading.textContent='Simulated contributions';list.append(heading);
+  botLeaders.forEach((item,i)=>activityRow(list,(i+1)+'. @'+item.name,'Bot account',item.cents/100));
+ }
 }
 function show(html){$('#content').onkeydown=null;$('#content').innerHTML=html;modal.setAttribute('aria-labelledby','modalTitle');modal.showModal()}
 function cover(){
- const bill=queue[0];if(!bill||!bill.recipient||modal.open)return;
+ const bill=queue[0];if(!bill||(!bill.recipient&&!bill.showcase)||modal.open)return;
  const {remaining}=fundingFor(bill);if(!remaining)return;
  show('<h2 id="modalTitle">Help pay this bill</h2><p id="confirmTitle"></p><form id="helpForm"><label for="helpAmount">Your contribution (USDC)</label><input id="helpAmount" type="number" inputmode="decimal" step="0.01" min="0.01" required><div class="portions" role="group" aria-label="Percentage of remaining balance"></div><small id="portionBasis"></small><p class="break" id="recipient"></p><p>Your wallet sends USDC directly to this address. You pay the SOL network fee and any cost to create the receiving token account.</p><p role="status" id="helpError"></p><button class="primary" id="confirm">Continue to wallet</button></form>');
  $('#confirmTitle').textContent=bill.title+' / @'+bill.alias;$('#recipient').textContent='Recipient: '+bill.recipient;
@@ -192,6 +196,12 @@ function cover(){
   group.append(button);
  }
  group.firstElementChild.click();
+ if(bill.showcase){
+  $('#recipient').textContent='Bot account. Choose a user-posted bill to contribute real USDC.';
+  $('#recipient').nextElementSibling.hidden=true;
+  $('#confirm').textContent='Payments disabled';$('#confirm').disabled=true;
+  form.onsubmit=e=>e.preventDefault();return;
+ }
  amount.oninput=()=>{for(const item of group.children)item.setAttribute('aria-pressed','false')};
  form.onsubmit=async e=>{
   e.preventDefault();
@@ -338,6 +348,9 @@ async function updateMetrics(){
  try{
   const data=await api('metrics');
   leaders=data.leaders||[];
+  botLeaders=data.simulation?.leaders||[];
+  $('#simulationSummary').hidden=!data.simulation;
+  if(data.simulation)$('#simulationSummary').textContent=data.simulation.registered+' bot accounts / '+money(data.simulation.cents/100)+' simulated';
   $('#registeredCount').textContent=data.registered.toLocaleString('en-US');
   $('#postedCount').textContent=data.published.toLocaleString('en-US');
   $('#receivedTotal').textContent=money(data.receivedCents/100);
